@@ -21,6 +21,7 @@ const icons = {
 };
 const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>`;
 const palettes = [
+  ['Iridescent',['#a89ab8','#b4a6c6','#c0a6b8','#b9ad9d','#a6bdb8','#a3bac7','#aba5c1']],
   ['Heatmap',['#9a3fff','#fe3585','#ff7244','#ffe68a','#ddff8f','#49eabb','#5698ff']],
   ['Ultraviolet',['#432adb','#7b4aff','#b997ff','#fe93e8','#b7e6ff']],
   ['Toxic',['#218d4c','#70ff78','#d9ff5d','#fff6c3','#36b986']],
@@ -29,13 +30,21 @@ const palettes = [
   ['Monochrome',['#82827b','#aaa9a3','#dddcd5','#fffcf1']]
 ];
 const makeStops=colors=>colors.map((color,i)=>({color,position:Math.round(i*100/(colors.length-1))}));
-const defaults = {
+const previousDefaults = {
   form:0, scale:118, complexity:52, stroke:0, thickness:20, spacing:53, roughness:10,
-  stops:makeStops(palettes[0][1]), gradientDirection:8, gradientAnimation:32, background:'#100b12',
+  stops:makeStops(palettes[1][1]), gradientDirection:8, gradientAnimation:32, background:'#100b12',
   brightness:107, contrast:114, opacity:95, glow:21,
   speed:42, direction:16, flow:47, frequency:52, turbulence:37,
   rgb:22, pixel:20, fragmentation:12, scanlines:11, glitch:27,
   interaction:0, radius:23, intensity:59
+};
+const defaults = {
+  ...previousDefaults,
+  complexity:42, thickness:13, spacing:60, roughness:0,
+  stops:makeStops(palettes[0][1]), gradientDirection:22, gradientAnimation:16, background:'#141417',
+  brightness:88, contrast:94, opacity:85, glow:8,
+  speed:20, direction:16, flow:29, frequency:40, turbulence:20,
+  rgb:12, pixel:11, fragmentation:0, scanlines:0, glitch:13
 };
 const schema = [
   ['Form','form', [['pick','form',['Organic','Geometric','Fluid','Fragmented']],['Scale','scale',45,240],['Complexity','complexity',0,100]]],
@@ -46,7 +55,8 @@ const schema = [
   ['Glitch','glitch',[['RGB split','rgb',0,100],['Pixel displacement','pixel',0,100],['Fragmentation','fragmentation',0,100],['Scanlines','scanlines',0,100],['Glitch intensity','glitch',0,100]]],
   ['Interaction','interaction',[['pick','interaction',['Bulge','Pinch','Ripple','Twist']],['Interaction radius','radius',5,55],['Interaction intensity','intensity',0,100]]]
 ];
-const storageKey='misform.settings.v1';
+const storageKey='misform.settings.v2';
+const legacyKey='misform.settings.v1';
 const prefs=matchMedia('(prefers-reduced-motion: reduce)');
 const mobile=matchMedia('(max-width:700px)');
 const validColor=value=>typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
@@ -55,8 +65,15 @@ const duplicate=value=>JSON.parse(JSON.stringify(value));
 function restore(){
   const result=duplicate(defaults);
   try{
-    const saved=JSON.parse(localStorage.getItem(storageKey));
+    const current=localStorage.getItem(storageKey);
+    const saved=JSON.parse(current ?? localStorage.getItem(legacyKey));
     if(!saved)return result;
+    if(!current){
+      // Carry forward deliberate edits while adopting the revised stock settings.
+      for(const [key,value] of Object.entries(previousDefaults)){
+        if(JSON.stringify(saved[key])===JSON.stringify(value))delete saved[key];
+      }
+    }
     for(const [, ,controls] of schema)for(const [label,key,min,max] of controls){
       if(label==='pick' && Number.isInteger(saved[key]))result[key]=clamp(saved[key],0,min.length-1);
       else if(typeof min==='number' && Number.isFinite(saved[key]))result[key]=clamp(saved[key],min,max);
@@ -80,7 +97,6 @@ let noticeTimer, hintTimer;
 let gestureStart;
 const past=[], future=[], impacts=[], pointers=new Map();
 const bindings=[];
-let colorControls;
 let video;
 let exportBusy=false;
 
@@ -269,7 +285,7 @@ function choiceControl(key,choices){
   reset.className='mini';
   const row=document.createElement('div');
   row.className='inline';
-  row.append('Style',reset);
+  row.append(({form:'Form style',stroke:'Stroke style',interaction:'Distortion mode'})[key],reset);
   bindings.push(()=>buttons.forEach((item,index)=>item.setAttribute('aria-pressed',String(index===state[key]))));
   const fragment=document.createDocumentFragment();
   fragment.append(row,wrapper);
@@ -372,7 +388,7 @@ function paletteControl(){
     element.append(color,label,position,remove);
     return element;
   }
-  colorControls=()=>{
+  const colorControls=()=>{
     preview.style.background=gradientCSS(state.stops);
     const serialized=JSON.stringify(state.stops);
     presetButtons.forEach((item,i)=>item.setAttribute('aria-pressed',String(serialized===JSON.stringify(makeStops(palettes[i][1])))));
@@ -541,15 +557,14 @@ async function exportFile(format){
       notice('Rendering a 3-second GIF…',0);
       const ratio=Math.min(1,480/Math.max(canvas.width,canvas.height));
       const width=Math.max(1,Math.round(canvas.width*ratio)),height=Math.max(1,Math.round(canvas.height*ratio));
-      const source=document.createElement('canvas');
+      let source=document.createElement('canvas');
       source.width=width;source.height=height;
       let draw;
       try{draw=createArtwork(source);}
       catch{
-        const fallback=document.createElement('canvas');
-        fallback.width=width;fallback.height=height;
-        draw=softwareArtwork(fallback);
-        source.fallback=fallback;
+        source=document.createElement('canvas');
+        source.width=width;source.height=height;
+        draw=softwareArtwork(source);
       }
       const output=document.createElement('canvas');
       output.width=width;output.height=height;
@@ -559,7 +574,7 @@ async function exportFile(format){
       for(let i=0;i<fps*3;i++){
         const time=start+i/fps*snapshot.speed/70*(prefs.matches?.38:1)*Number(animate);
         draw.draw(snapshot,time,[]);
-        context.drawImage(source.fallback || source,0,0);
+        context.drawImage(source,0,0);
         encoder.frame(context.getImageData(0,0,width,height).data);
         if(i%3===2)await new Promise(requestAnimationFrame);
       }
@@ -627,7 +642,7 @@ document.addEventListener('keydown',e=>{
 prefs.addEventListener('change',e=>{if(e.matches)setPaused(true);});
 mobile.addEventListener('change',e=>togglePanel(e.matches));
 initializeArtwork();
-for(const [format,label] of [['png','PNG · Still image'],['gif','GIF · 3 second loop'],['video',video?(video.includes('mp4')?'MP4':'WebM')+' · 4 second video':'Video unavailable']]){
+for(const [format,label] of [['png','PNG · Still image'],['gif','GIF · 3 second animation'],['video',video?(video.includes('mp4')?'MP4':'WebM')+' · 4 second video':'Video unavailable']]){
   const item=document.createElement('button');
   item.type='button';item.textContent=label;item.disabled=format==='video' && !video;
   item.onclick=()=>exportFile(format);
