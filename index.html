@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>MISFORM. — Generative motion playground</title>
+<link rel="stylesheet" href="styles.css">
+<script defer src="artwork.js"></script>
+<script defer src="exports.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<canvas id="art" tabindex="0" aria-label="Generative contour artwork. Press Enter or Space to distort the centre."></canvas>
+<header class="identity chrome"><h1>MISFORM<span>.</span></h1><p>GENERATIVE MOTION PLAYGROUND</p></header>
+<div class="stage-footer chrome">
+  <div class="live"><i></i><span id="live-text">LIVE</span></div>
+  <p id="hint">Click or drag to distort the field</p>
+</div>
+<nav class="transport chrome" aria-label="Playback and view" id="transport"></nav>
+<button type="button" id="panel-toggle" class="chrome" aria-controls="panel" aria-expanded="true"></button>
+<aside id="panel" class="chrome" aria-label="Artwork controls">
+  <header class="panel-header"><div><h2>Controls</h2><p>SHAPE THE FIELD</p></div><button id="collapse" type="button" aria-label="Collapse controls"></button></header>
+  <div id="tools"></div>
+  <footer class="panel-footer"><button type="button" id="reset-all">Reset all</button><button type="button" id="export" aria-expanded="false">Export</button></footer>
+  <div id="export-menu" hidden></div>
+</aside>
+<button id="exit-immersive" type="button" hidden>Exit immersive <kbd>Esc</kbd></button>
+<div id="notice" role="status" aria-live="polite"></div>
+</body>
+</html>
